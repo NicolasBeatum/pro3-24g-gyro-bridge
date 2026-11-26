@@ -7,6 +7,16 @@ use vigem_rust::{
     Xbox360,
 };
 
+/// DS4 status byte (report byte 30): bits 0-3 = battery level, bit 4 (`0x10`) = cable.
+///
+/// The Pro 3 only reaches the bridge through the 2.4 GHz dongle and report 02 carries no
+/// known charging flag, so the virtual pad is always reported as wireless and discharging
+/// (cable bit clear). In that state readers decode level `0..=9` as `level * 10 + 5` %
+/// and level `10` as 100 %, so `pct / 10` keeps the decoded value within 5 % of the real one.
+fn ds4_battery_status(pct: u8) -> u8 {
+    pct.min(100) / 10
+}
+
 fn clamp_i16(v: f32) -> i16 {
     v.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16
 }
@@ -198,9 +208,10 @@ impl VigemBridge {
                 rep.accel_y = clamp_i16(st.az_g * 8192.0);
                 rep.accel_z = clamp_i16(-st.ax_g * 8192.0);
 
-                let bat_code = (st.battery / 10).min(11);
+                // Byte 12 of the DS4 report; DS4 readers (Linux, SDL, Steam) treat it as
+                // unknown/temperature and ignore it, so the raw percent is harmless here.
                 rep.battery_lvl = st.battery;
-                rep.battery_lvl_special = 0x10 | bat_code; // USB connected + battery level
+                rep.battery_lvl_special = ds4_battery_status(st.battery);
 
                 let _ = handle.update_ex(&rep);
             }

@@ -300,8 +300,22 @@ All values are rounded and clamped to `i16`. Other DS4 fields:
 | `PS` | Home |
 | `TOUCHPAD` click | Capture, or a paddle bound to *Touchpad Click* |
 | `timestamp` | `elapsed_µs × 3 / 16` (5.33 µs ticks, 187 500 Hz), wraps at `u16` |
-| `battery_lvl` | Battery percent |
-| `battery_lvl_special` | `0x10 \| min(battery / 10, 11)` (flagged as USB-powered) |
+| `battery_lvl` | Battery percent (report byte 12; DS4 readers treat it as unknown/temperature and ignore it) |
+| `battery_lvl_special` | `min(battery, 100) / 10` → level `0..10`, cable bit `0x10` **clear** (wireless, discharging) |
+
+`battery_lvl_special` is the DS4 status byte (report byte 30) that Steam, SDL, Linux
+`hid-playstation` and battery widgets read: bits 0-3 are the level, bit 4 (`0x10`) means
+"cable connected". With the cable bit clear, readers decode level `0..9` as
+`level × 10 + 5` % and level `10` as 100 %, so `battery / 10` keeps the decoded value
+within ±5 % of the real percent (e.g. 89 % → level 8 → shown as 85 %). Setting `0x10`
+would make every reader show the pad as plugged in and charging, and switch them to the
+coarser wired decoding (`level × 10`).
+
+The cable bit is never set because the bridge only reaches the Pro 3 through the 2.4 GHz
+dongle, and report 02 carries no known charging flag. In all captures so far (wireless,
+not charging, 78–80 %) `pkt[40]` and `pkt[42..63]` stay `0x00` and `pkt[41]` never has
+bit 7 set; no capture was taken while charging, so a flag there is not ruled out. If a
+charging indicator is found later, set `0x10` and switch to the wired level encoding.
 
 ### 6.2 Virtual Xbox 360 (no motion)
 
