@@ -312,7 +312,7 @@ def parse_telemetry(pkt):
     btns = struct.unpack_from("<I", b, 18)[0]
     lx, ly, rx, ry, r2, l2 = b[22:28]
     ax, ay, az, gx, gy, gz = struct.unpack_from("<hhhhhh", b, 28)
-    bat = b[41]
+    bat = round(min(b[41], 90) * 100 / 90)  # raw 90 = fully charged
     return {
         "btns": btns,
         "lx": lx,

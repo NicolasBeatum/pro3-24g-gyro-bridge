@@ -159,10 +159,14 @@ Drop any other packet.
 | `36..37` | 2 | `i16 LE` | **gyro Y** | `±32767 = ±2000 °/s` |
 | `38..39` | 2 | `i16 LE` | **gyro Z** | `±32767 = ±2000 °/s` |
 | `40` | 1 | | not interpreted | |
-| `41` | 1 | `u8` | **battery** | percent, `0..100` |
+| `41` | 1 | `u8` | **battery** | raw `0..90`, where `90` = fully charged (see §3.3) |
 | `42..63` | 22 | | not interpreted | |
 
 > Note the trigger order: **byte 26 is R2 and byte 27 is L2**.
+
+> `pkt[41]` is not a 0..100 percent: after a full overnight charge (cable unplugged) the
+> Pro 3 reports `90`, and `88..90` after shorter charges. The bridge rescales it so the
+> full value reads as 100 % (see §3.3). Every `battery` value below is the rescaled percent.
 
 ### 3.3 Scaling
 
@@ -172,6 +176,9 @@ pub const GYRO_DPS_SCALE: f32 = 2000.0 / 32767.0; // °/s per LSB (≈ 0.061037)
 
 accel_g = raw_i16 as f32 / ACCEL_SCALE;
 gyro_dps = raw_i16 as f32 * GYRO_DPS_SCALE;
+
+pub const BATTERY_RAW_FULL: u8 = 90;            // pkt[41] when fully charged
+battery_pct = round(min(raw, 90) * 100 / 90);    // 0..=100
 ```
 
 ### 3.4 Liveness check
@@ -372,7 +379,7 @@ while True:
     ax, ay, az, gx, gy, gz = struct.unpack_from("<6h", p, 28)
     accel_g  = (ax / 4096, ay / 4096, az / 4096)
     gyro_dps = (gx * 2000 / 32767, gy * 2000 / 32767, gz * 2000 / 32767)
-    battery  = p[41]
+    battery  = round(min(p[41], 90) * 100 / 90)  # raw 90 = full
 ```
 
 The full reference implementation is in [`python/pro3_24g_gyro.py`](../python/pro3_24g_gyro.py)

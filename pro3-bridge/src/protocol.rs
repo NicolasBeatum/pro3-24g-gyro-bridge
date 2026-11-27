@@ -9,6 +9,15 @@ pub const PID_IDLE: u16 = 0x3109;
 pub const ACCEL_SCALE: f32 = 4096.0;
 pub const GYRO_DPS_SCALE: f32 = 2000.0 / 32767.0;
 
+/// Raw `pkt[41]` value the Pro 3 reports when fully charged. Measured after a full
+/// overnight charge (cable unplugged): the firmware tops out at 90, never 100.
+pub const BATTERY_RAW_FULL: u8 = 90;
+
+/// Converts raw `pkt[41]` into a real 0..=100 percent (raw 90 = 100 %).
+pub fn battery_percent(raw: u8) -> u8 {
+    ((raw.min(BATTERY_RAW_FULL) as u16 * 100 + BATTERY_RAW_FULL as u16 / 2) / BATTERY_RAW_FULL as u16) as u8
+}
+
 /// Synthetic placeholder MAC used for DSU when the dongle exposes no usable serial.
 /// It is a pun on "8BitDo 3 2.4G", not a real hardware identifier.
 pub const FALLBACK_MAC: [u8; 6] = [0x8B, 0x17, 0xD0, 0x03, 0x24, 0x00];
@@ -77,7 +86,7 @@ impl TelemetryState {
         let gx = i16::from_le_bytes([pkt[34], pkt[35]]) as f32;
         let gy = i16::from_le_bytes([pkt[36], pkt[37]]) as f32;
         let gz = i16::from_le_bytes([pkt[38], pkt[39]]) as f32;
-        let battery = pkt[41];
+        let battery = battery_percent(pkt[41]);
 
         Some(Self {
             btns,
