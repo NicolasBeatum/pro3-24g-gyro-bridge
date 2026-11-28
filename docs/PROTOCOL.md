@@ -50,7 +50,8 @@ depending on its state:
    drain stale packets and read for another 350 ms.
 2. **`310B` + Usage Page `0xFF7A` present**: send the enable command, close the handle
    and wait about 400 ms. The dongle re-enumerates as `600A`. Then go back to step 1.
-3. **`3109` present**: wait for the controller.
+3. **`3109` present**: wait for the controller. If the telemetry link was just lost (the
+   controller turned off while in `600A`), first send the Watchdog reset once (§2.2).
 4. **Nothing found**: the dongle is not plugged in.
 
 The DSU MAC address is taken from the HID serial string (the first 12 hex digits). If the
@@ -115,6 +116,20 @@ dev.write(&pkt)?;
   command.
 - The controller drops its link while the dongle reboots and powers off; just turn it
   back on.
+
+### 2.2 Recovering a dongle stuck in `2DC8:3109`
+
+If the controller turns off (or sleeps) while the dongle is in `600A`, the dongle
+re-enumerates as `3109` and **stays there**: turning the controller back on does not relink
+it until the dongle is replugged. The `3109` collection (Usage Page `0x8C`) exposes the same
+Report ID `0x81` output report (63 bytes), and the same Watchdog reset `[0x81, 0x00, 0x1B]`
+re-enumerates it like a replug (verified: gone ~2 s, back as `3109`, controller relinks as
+`310B`).
+
+`pro3-bridge` tracks a lost telemetry link (`read` error in the hot loop). The next time it
+sees `3109` it sends that reset once; when the controller comes back as `310B` it is switched
+to `600A` again automatically (~9 s from power-on to *Connected* in testing). **Stop**/exit in
+that state also sends the reset, so the dongle never needs to be replugged.
 
 ---
 

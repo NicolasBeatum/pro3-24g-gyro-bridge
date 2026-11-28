@@ -168,6 +168,9 @@ fn bridge_loop(ctrl: Arc<BridgeControl>) {
     let mut dongle_reset_sent = false;
     let mut was_running = false;
     let mut restoring_until: Option<Instant> = None;
+    // Set when the telemetry link drops (controller turned off / dongle re-enumerated).
+    // The dongle then sits in 3109 and needs a reset before the controller can relink.
+    let mut telemetry_lost = false;
 
     while !ctrl.shutdown.load(Ordering::Relaxed) {
         if !ctrl.running.load(Ordering::Relaxed) {
@@ -184,7 +187,11 @@ fn bridge_loop(ctrl: Arc<BridgeControl>) {
                     .lock()
                     .map(|c| c.restore_xinput_on_exit)
                     .unwrap_or(true);
-                if restore && reset_dongle_if_in_telemetry(&mut api) {
+                let sent = restore
+                    && (reset_dongle_if_in_telemetry(&mut api)
+                        || (telemetry_lost && reset_dongle_if_idle(&mut api)));
+                telemetry_lost = false;
+                if sent {
                     dongle_reset_sent = true;
                     restoring_until = Some(Instant::now() + Duration::from_secs(8));
                 }
@@ -259,6 +266,20 @@ fn bridge_loop(ctrl: Arc<BridgeControl>) {
                 continue;
             }
             ConnectOutcome::WaitingForController => {
+                if telemetry_lost {
+                    // Unstick the dongle once so the controller can relink when turned on;
+                    // it comes back via 310B and is switched to 600A again automatically.
+                    telemetry_lost = false;
+                    if reset_dongle_if_idle(&mut api) {
+                        if let Ok(mut s) = ctrl.status.lock() {
+                            s.running = true;
+                            s.connected = false;
+                            s.conn_state = ConnState::WaitingForController;
+                        }
+                        thread::sleep(Duration::from_millis(1500));
+                        continue;
+                    }
+                }
                 if let Ok(mut s) = ctrl.status.lock() {
                     s.running = true;
                     s.connected = false;
@@ -330,7 +351,8 @@ fn bridge_loop(ctrl: Arc<BridgeControl>) {
             let n = match dev.read_timeout(&mut buf, 5) {
                 Ok(n) => n,
                 Err(_) => {
-                    // Dongle disconnected
+                    // Dongle disconnected / re-enumerated (controller turned off)
+                    telemetry_lost = true;
                     break;
                 }
             };
@@ -647,8 +669,8 @@ fn bridge_loop(ctrl: Arc<BridgeControl>) {
             .lock()
             .map(|c| c.restore_xinput_on_exit)
             .unwrap_or(true);
-        if restore {
-            reset_dongle_if_in_telemetry(&mut api);
+        if restore && !reset_dongle_if_in_telemetry(&mut api) && telemetry_lost {
+            reset_dongle_if_idle(&mut api);
         }
     }
 }

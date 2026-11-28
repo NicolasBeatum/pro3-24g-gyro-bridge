@@ -196,6 +196,28 @@ pub fn reset_dongle_if_in_telemetry(api: &mut HidApi) -> bool {
     false
 }
 
+/// If the dongle is idle (`2DC8:3109`), sends the same Watchdog reset (`[0x81, 0x00, 0x1B]`).
+///
+/// When the controller turns off while the dongle is in telemetry mode (`600A`), the dongle
+/// drops to `3109` and stays there: the controller cannot relink until the dongle is
+/// replugged. The idle collection exposes the same `0x81` output report, and this reset
+/// re-enumerates it like a replug (verified), after which the controller links normally.
+/// Returns true if the reset command was sent.
+pub fn reset_dongle_if_idle(api: &mut HidApi) -> bool {
+    let _ = api.refresh_devices();
+    let path = api
+        .device_list()
+        .find(|d| d.vendor_id() == VID_8BITDO && d.product_id() == PID_IDLE)
+        .map(|d| d.path().to_owned());
+    if let Some(p) = path {
+        if let Ok(dev) = api.open_path(&p) {
+            send_dongle_reset_to_xinput(&dev);
+            return true;
+        }
+    }
+    false
+}
+
 pub enum ConnectOutcome {
     Connected { dev: HidDevice, mac: [u8; 6] },
     SwitchingMode,
