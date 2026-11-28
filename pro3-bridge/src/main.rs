@@ -10,12 +10,13 @@ mod ui;
 mod vigem;
 
 use bridge::{spawn_bridge_thread, BridgeControl};
-use config::BridgeConfig;
+use config::{BridgeConfig, Language};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use ui::Pro3App;
 
@@ -177,12 +178,44 @@ fn apply_theme(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-fn create_tray_icon(icon_rgba: Option<&[u8]>) -> Option<(TrayIcon, String, String)> {
+/// Tray menu labels for the selected UI language.
+pub fn tray_labels(lang: Language) -> (&'static str, &'static str) {
+    match lang {
+        Language::Es => ("Mostrar", "Salir"),
+        Language::En => ("Show", "Exit"),
+    }
+}
+
+/// Shows and focuses the main window through Win32.
+///
+/// While the window is hidden (minimized to tray) eframe stops running frames, so egui
+/// `ViewportCommand`s sent from the tray thread are never applied. Showing the window
+/// natively resumes frames; the queued egui commands then run normally.
+fn show_native_window(hwnd: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+    if hwnd == 0 {
+        return;
+    }
+    let h = hwnd as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        ShowWindow(h, SW_SHOW);
+        if IsIconic(h) != 0 {
+            ShowWindow(h, SW_RESTORE);
+        }
+        SetForegroundWindow(h);
+    }
+}
+
+fn create_tray_icon(
+    icon_rgba: Option<&[u8]>,
+    lang: Language,
+) -> Option<(TrayIcon, MenuItem, MenuItem)> {
     let menu = Menu::new();
-    let show_item = MenuItem::new("Mostrar / Show", true, None);
-    let quit_item = MenuItem::new("Salir / Exit", true, None);
-    let show_id = show_item.id().0.clone();
-    let quit_id = quit_item.id().0.clone();
+    let (show_label, quit_label) = tray_labels(lang);
+    let show_item = MenuItem::new(show_label, true, None);
+    let quit_item = MenuItem::new(quit_label, true, None);
     let _ = menu.append(&show_item);
     let _ = menu.append(&quit_item);
 
@@ -194,11 +227,13 @@ fn create_tray_icon(icon_rgba: Option<&[u8]>) -> Option<(TrayIcon, String, Strin
 
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
+        // Left click opens the window (handled in the tray thread); right click shows the menu.
+        .with_menu_on_left_click(false)
         .with_tooltip("8BitDo Pro 3 · 2.4 GHz Gyro Bridge (200 Hz)")
         .with_icon(icon)
         .build()
         .ok()?;
-    Some((tray, show_id, quit_id))
+    Some((tray, show_item, quit_item))
 }
 
 fn main() -> eframe::Result<()> {
@@ -237,11 +272,24 @@ fn main() -> eframe::Result<()> {
             apply_theme(&cc.egui_ctx);
 
             // Create Windows system tray icon on UI thread (where Windows message loop runs)
-            let tray_handle = create_tray_icon(icon_rgba_32.as_deref());
-            let (tray_keepalive, show_id, quit_id) = match tray_handle {
-                Some((t, s, q)) => (Some(t), s, q),
-                None => (None, String::new(), String::new()),
+            let tray_handle = create_tray_icon(icon_rgba_32.as_deref(), cfg.lang);
+            let (tray_keepalive, tray_items, show_id, quit_id) = match tray_handle {
+                Some((t, s, q)) => {
+                    let (sid, qid) = (s.id().0.clone(), q.id().0.clone());
+                    (Some(t), Some((s, q)), sid, qid)
+                }
+                None => (None, None, String::new(), String::new()),
             };
+
+            // Native window handle, used to un-hide the window from the tray thread.
+            let hwnd: isize = cc
+                .window_handle()
+                .ok()
+                .and_then(|h| match h.as_raw() {
+                    RawWindowHandle::Win32(w) => Some(w.hwnd.get()),
+                    _ => None,
+                })
+                .unwrap_or(0);
 
             // Lightweight background listener so tray clicks ALWAYS wake a hidden window immediately
             let ctx_tray = cc.egui_ctx.clone();
@@ -266,6 +314,7 @@ fn main() -> eframe::Result<()> {
                                 }
                             );
                             if is_open {
+                                show_native_window(hwnd);
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -274,12 +323,15 @@ fn main() -> eframe::Result<()> {
                         }
                         while let Ok(ev) = menu_rx.try_recv() {
                             if ev.id.0 == show_id {
+                                show_native_window(hwnd);
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Focus);
                                 ctx_tray.request_repaint();
                             } else if ev.id.0 == quit_id {
                                 force_exit_tray.store(true, Ordering::Relaxed);
+                                // Frames must be running for the Close command to apply.
+                                show_native_window(hwnd);
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                                 ctx_tray.send_viewport_cmd(egui::ViewportCommand::Close);
                                 ctx_tray.request_repaint();
@@ -294,6 +346,7 @@ fn main() -> eframe::Result<()> {
                 ctrl,
                 cfg,
                 tray_keepalive,
+                tray_items,
                 force_exit_app,
             )))
         }),

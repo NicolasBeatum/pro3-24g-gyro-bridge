@@ -1759,6 +1759,7 @@ dependencies = [
  "crc32fast",
  "eframe",
  "hidapi",
+ "raw-window-handle",
  "resvg",
  "serde",
  "serde_json",

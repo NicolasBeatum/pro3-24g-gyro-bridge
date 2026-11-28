@@ -10,6 +10,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tray_icon::menu::MenuItem;
 use tray_icon::TrayIcon;
 
 pub const PRO3_SVG: &[u8] = include_bytes!("../../assets/8bitdo_pro3.svg");
@@ -62,6 +63,9 @@ pub struct Pro3App {
     pro3_tex: Option<egui::TextureHandle>,
     tex_loaded: bool,
     _tray: Option<TrayIcon>,
+    /// Tray menu items (Show, Exit) and the language their labels are in.
+    tray_items: Option<(MenuItem, MenuItem)>,
+    tray_lang: Language,
     force_exit: Arc<AtomicBool>,
     show_close_modal: bool,
     remember_close_choice: bool,
@@ -77,11 +81,13 @@ impl Pro3App {
         ctrl: Arc<BridgeControl>,
         cfg: BridgeConfig,
         tray: Option<TrayIcon>,
+        tray_items: Option<(MenuItem, MenuItem)>,
         force_exit: Arc<AtomicBool>,
     ) -> Self {
         let vigem_installed = setup::is_vigem_installed();
         let dongle_present = setup::is_dongle_present();
         let show_setup_modal = !vigem_installed && cfg.pad_mode != PadMode::None;
+        let tray_lang = cfg.lang;
         Self {
             ctrl,
             cfg,
@@ -89,6 +95,8 @@ impl Pro3App {
             pro3_tex: None,
             tex_loaded: false,
             _tray: tray,
+            tray_items,
+            tray_lang,
             force_exit,
             show_close_modal: false,
             remember_close_choice: true,
@@ -132,6 +140,19 @@ impl Pro3App {
             *c = self.cfg.clone();
         }
         self.cfg.save();
+    }
+
+    /// Keeps the tray menu labels in the selected UI language.
+    fn sync_tray_language(&mut self) {
+        if self.tray_lang == self.cfg.lang {
+            return;
+        }
+        self.tray_lang = self.cfg.lang;
+        if let Some((show, quit)) = &self.tray_items {
+            let (s, q) = crate::tray_labels(self.cfg.lang);
+            show.set_text(s);
+            quit.set_text(q);
+        }
     }
 
     fn handle_close_request(&mut self, ctx: &egui::Context) {
@@ -531,6 +552,7 @@ impl eframe::App for Pro3App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ensure_texture(ctx);
         self.handle_close_request(ctx);
+        self.sync_tray_language();
         ctx.request_repaint_after(Duration::from_millis(16));
 
         let status = self
