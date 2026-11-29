@@ -111,7 +111,7 @@ dev.write(&pkt)?;
   cleanly with zeroed RAM (`2DC8:3109` at ~5.8 s, then auto-reconnecting to the controller
   in stock **`2DC8:310B` XInput** within ~6–8 s).
 - `pro3-bridge.exe` sends this automatically when you click **Stop** or exit the app
-  (configurable in *Advanced → Window & System Tray*). `python/pro3_bridge.py --xinput`
+  (configurable in *Settings → Window & tray*). `python/pro3_bridge.py --xinput`
   (`python/Volver_a_XInput.bat`) and `python/pro3_24g_gyro.py --xinput` use the same
   command.
 - The controller drops its link while the dongle reboots and powers off; just turn it

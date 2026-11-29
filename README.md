@@ -39,6 +39,14 @@
 
 [▶ Full-quality video (MP4)](assets/demo.mp4)
 
+### Interface (v1.1.0)
+
+<p align="center">
+  <img src="assets/ui_dashboard_en.png" alt="pro3-bridge dashboard: link, battery, virtual pad and DSU tiles, a live controller view and a 3-axis gyro chart" width="980"/>
+</p>
+
+*The demo above was recorded with v1.0.0. v1.1.0 redesigns the interface (screenshot with simulated input).*
+
 > [!NOTE]
 > **Unofficial community project.** Not affiliated with, endorsed by, or sponsored by 8BitDo, Sony, or Microsoft. See [Legal & Trademark Disclaimer](#legal--trademark-disclaimer) and [AI-Assisted Development](#ai-assisted-development-disclaimer).
 
@@ -61,13 +69,13 @@
 - **Full analog triggers** — `L2 / R2` keep their `0..255` range.
 - **Back paddles `PL` / `PR`** — live indicator plus remapping to touchpad click, gyro recalibrate / pause, gamepad buttons or keyboard keys.
 - **Optional direct PC gyro** — built-in gyro → mouse (`SendInput`) and gyro → right stick for non-Steam games or Xbox 360 mode.
-- **Native Rust GUI** — live controller visualizer, artificial-horizon gauge, system-tray support, bilingual **EN / ES** interface and a portable config file next to the `.exe`.
+- **Native Rust GUI** — Windows 11-style interface with sidebar navigation, a live dashboard (controller view with A/B/X/Y legends, artificial horizon, 3-axis gyro chart), quick output switching, a first-run Steam / ViGEmBus setup assistant, system-tray support, bilingual **EN / ES** interface and a portable config file next to the `.exe`.
 
 ## How It Works
 
 The stock dongle has a RAM-only telemetry mode (`2DC8:600A`) that streams buttons, sticks, analog triggers, accelerometer, gyroscope and battery at ~200 Hz and accepts rumble commands. The bridge simply switches it on and translates the data.
 
-- **Starts stopped.** Nothing touches the dongle until you click **Start** (you can enable auto-start in *Advanced*).
+- **Starts stopped.** Nothing touches the dongle until you click **Start** (you can enable auto-start in *Settings*).
 - **Start** → the dongle switches to 200 Hz telemetry, the virtual DualShock 4 (or Xbox 360) pad appears, the DSU server starts, and rumble, analog triggers and `PL` / `PR` paddles are live.
 - **Stop** or **Exit** → the bridge sends a clean watchdog reset (`[0x81, 0x00, 0x1B]`) and the dongle returns to stock **XInput** (`2DC8:310B`) in **~6 s** — no unplugging. The controller powers off briefly while the dongle reboots; **just turn it back on**.
 - **Never writes flash or firmware** on the dongle or controller, and never sends firmware-update / bootloader commands. Unplugging the dongle always restores stock behaviour too.
@@ -78,7 +86,7 @@ Byte-level details (USB modes, commands, 64-byte report layout, button bitmask, 
 ## Quick Setup
 
 ### Steam (native gyro)
-1. Open `pro3-bridge.exe` and click **Start** (default output: **DualShock 4 · Native gyro**).
+1. Open `pro3-bridge.exe` and click **Start** (default output: **DualShock 4**, native gyro).
 2. In **Steam → Settings → Controller**, enable **Steam Input for PlayStation controllers**.
 3. Steam detects a **DualShock 4** with gyro and rumble. Configure gyro per game in Steam's controller layout.
 
@@ -129,7 +137,7 @@ python python/pro3_bridge.py
 ```
 .
 ├── pro3-bridge/          # Native Rust GUI app (pro3-bridge.exe)
-│   └── src/              # protocol · dsu · vigem · bridge · ui · config · input_sim
+│   └── src/              # protocol · dsu · vigem · bridge · setup · config · input_sim · ui/
 ├── python/               # Python reference implementation + .bat launchers
 ├── docs/PROTOCOL.md      # 2.4 GHz dongle HID protocol reference
 ├── assets/               # Brand-neutral controller outline + app icon (SVG / ICO)

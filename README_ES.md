@@ -39,6 +39,14 @@
 
 *(El video está en inglés.)* [▶ Video en calidad completa (MP4)](assets/demo.mp4)
 
+### Interfaz (v1.1.0)
+
+<p align="center">
+  <img src="assets/ui_dashboard_es.png" alt="Panel de pro3-bridge: indicadores de enlace, batería, mando virtual y DSU, vista del mando en vivo y gráfica de giro de 3 ejes" width="980"/>
+</p>
+
+*La demo de arriba se grabó con la v1.0.0. La v1.1.0 rediseña la interfaz (captura con datos simulados).*
+
 > [!NOTE]
 > **Proyecto comunitario no oficial.** No está afiliado, respaldado ni patrocinado por 8BitDo, Sony ni Microsoft. Consulta el [Aviso legal y de marcas](#aviso-legal-y-de-marcas) y el [Aviso de desarrollo asistido por IA](#aviso-de-desarrollo-asistido-por-ia).
 
@@ -61,13 +69,13 @@
 - **Gatillos analógicos completos**: `L2 / R2` mantienen su rango `0..255`.
 - **Botones traseros `PL` / `PR`**: indicador en vivo y reasignación a clic del touchpad, recalibrar / pausar el giroscopio, botones del mando o teclas del teclado.
 - **Giroscopio directo en PC (opcional)**: giroscopio → mouse (`SendInput`) y giroscopio → stick derecho para juegos fuera de Steam o en modo Xbox 360.
-- **Interfaz nativa en Rust**: visualizador del mando en vivo, horizonte artificial, bandeja del sistema, interfaz bilingüe **ES / EN** y archivo de configuración portable junto al `.exe`.
+- **Interfaz nativa en Rust**: diseño estilo Windows 11 con barra lateral, panel en vivo (vista del mando con letras A/B/X/Y, horizonte artificial y gráfica de giro de 3 ejes), cambio rápido de salida, asistente de primera ejecución para Steam / ViGEmBus, bandeja del sistema, interfaz bilingüe **ES / EN** y archivo de configuración portable junto al `.exe`.
 
 ## Cómo funciona
 
 El dongle de fábrica tiene un modo de telemetría solo en RAM (`2DC8:600A`) que envía botones, sticks, gatillos analógicos, acelerómetro, giroscopio y batería a ~200 Hz, y acepta comandos de vibración. El puente simplemente lo activa y traduce los datos.
 
-- **Arranca detenido.** No toca el dongle hasta que pulses **Iniciar** (puedes activar el inicio automático en *Avanzado*).
+- **Arranca detenido.** No toca el dongle hasta que pulses **Iniciar** (puedes activar el inicio automático en *Ajustes*).
 - **Iniciar** → el dongle pasa a telemetría de 200 Hz, aparece el mando virtual DualShock 4 (o Xbox 360), arranca el servidor DSU y quedan activos la vibración, los gatillos analógicos y los botones `PL` / `PR`.
 - **Detener** o **Salir** → el puente envía un reinicio limpio por watchdog (`[0x81, 0x00, 0x1B]`) y el dongle vuelve al modo **XInput** de fábrica (`2DC8:310B`) en **~6 s**, sin desenchufar nada. El mando se apaga un momento mientras el dongle se reinicia: **solo vuelve a encenderlo**.
 - **Nunca escribe en la flash ni en el firmware** del dongle o del mando, y nunca envía comandos de actualización de firmware / bootloader. Desconectar el dongle también restaura siempre el comportamiento de fábrica.
@@ -78,7 +86,7 @@ Detalles a nivel de bytes (modos USB, comandos, estructura del reporte de 64 byt
 ## Configuración rápida
 
 ### Steam (giroscopio nativo)
-1. Abre `pro3-bridge.exe` y pulsa **Iniciar** (salida por defecto: **DualShock 4 · Giroscopio nativo**).
+1. Abre `pro3-bridge.exe` y pulsa **Iniciar** (salida por defecto: **DualShock 4**, giroscopio nativo).
 2. En **Steam → Parámetros → Mando**, activa **Steam Input para mandos de PlayStation**.
 3. Steam detectará un **DualShock 4** con giroscopio y vibración. Configura el giroscopio por juego en la configuración del mando de Steam.
 
@@ -129,7 +137,7 @@ python python/pro3_bridge.py
 ```
 .
 ├── pro3-bridge/          # App nativa en Rust (pro3-bridge.exe)
-│   └── src/              # protocol · dsu · vigem · bridge · ui · config · input_sim
+│   └── src/              # protocol · dsu · vigem · bridge · setup · config · input_sim · ui/
 ├── python/               # Implementación de referencia en Python + lanzadores .bat
 ├── docs/PROTOCOL.md      # Referencia del protocolo HID del dongle 2.4 GHz
 ├── assets/               # Silueta de mando sin marcas + icono de la app (SVG / ICO)
