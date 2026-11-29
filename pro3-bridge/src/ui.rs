@@ -2,6 +2,7 @@ use crate::bridge::{BridgeControl, BridgeStatus};
 use crate::config::*;
 use crate::protocol::*;
 use crate::setup::{self, InstallState};
+use crate::snapshot::{Scene, Snapshot};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, Painter, Pos2, Rect,
     RichText, Sense, Shape, Stroke, StrokeKind, Vec2,
@@ -74,6 +75,8 @@ pub struct Pro3App {
     dongle_present: bool,
     last_setup_probe: Instant,
     install_state: Arc<Mutex<InstallState>>,
+    /// Dev-only snapshot harness (synthetic data, scripted scenes); `None` in normal use.
+    snapshot: Option<Snapshot>,
 }
 
 impl Pro3App {
@@ -83,6 +86,7 @@ impl Pro3App {
         tray: Option<TrayIcon>,
         tray_items: Option<(MenuItem, MenuItem)>,
         force_exit: Arc<AtomicBool>,
+        snapshot: Option<Snapshot>,
     ) -> Self {
         let vigem_installed = setup::is_vigem_installed();
         let dongle_present = setup::is_dongle_present();
@@ -105,7 +109,24 @@ impl Pro3App {
             dongle_present,
             last_setup_probe: Instant::now(),
             install_state: Arc::new(Mutex::new(InstallState::Idle)),
+            snapshot,
         }
+    }
+
+    /// Puts the UI in the state a snapshot scene asks for (called every frame in snapshot mode).
+    fn apply_snapshot_scene(&mut self, scene: Scene) {
+        let Some(snap) = &self.snapshot else { return };
+        self.cfg = snap.config();
+        self.vigem_installed = snap.vigem_installed();
+        self.dongle_present = snap.dongle_present();
+        self.last_setup_probe = Instant::now();
+        self.tab = match scene {
+            Scene::Paddles => Tab::Paddles,
+            Scene::Settings => Tab::Advanced,
+            _ => Tab::Dashboard,
+        };
+        self.show_close_modal = scene == Scene::CloseDialog;
+        self.show_setup_modal = scene == Scene::SetupAssistant;
     }
 
     fn ensure_texture(&mut self, ctx: &egui::Context) {
@@ -139,7 +160,9 @@ impl Pro3App {
         if let Ok(mut c) = self.ctrl.config.lock() {
             *c = self.cfg.clone();
         }
-        self.cfg.save();
+        if self.snapshot.is_none() {
+            self.cfg.save();
+        }
     }
 
     /// Keeps the tray menu labels in the selected UI language.
@@ -555,12 +578,23 @@ impl eframe::App for Pro3App {
         self.sync_tray_language();
         ctx.request_repaint_after(Duration::from_millis(16));
 
-        let status = self
-            .ctrl
-            .status
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
+        let scene = self.snapshot.as_mut().map(|s| s.begin_frame(ctx));
+        if let Some(scene) = scene {
+            self.apply_snapshot_scene(scene);
+        }
+        let status = match &self.snapshot {
+            Some(snap) => {
+                let st = snap.status(ctx);
+                self.ctrl.running.store(st.running, Ordering::Relaxed);
+                st
+            }
+            None => self
+                .ctrl
+                .status
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default(),
+        };
         let prev_cfg_header = self.cfg.clone();
 
         egui::TopBottomPanel::top("header")

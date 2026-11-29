@@ -6,6 +6,7 @@ mod dsu;
 mod input_sim;
 mod protocol;
 mod setup;
+mod snapshot;
 mod ui;
 mod vigem;
 
@@ -237,9 +238,15 @@ fn create_tray_icon(
 }
 
 fn main() -> eframe::Result<()> {
-    let cfg = BridgeConfig::load();
+    // Dev-only UI snapshot mode (PRO3_UI_SNAPSHOT=<dir>): synthetic data, no bridge, no tray.
+    let snapshot = snapshot::Snapshot::from_env();
+    let snapshot_mode = snapshot.is_some();
+    let cfg = match &snapshot {
+        Some(s) => s.base_config(),
+        None => BridgeConfig::load(),
+    };
     let ctrl = BridgeControl::new(cfg.clone());
-    let worker = spawn_bridge_thread(ctrl.clone());
+    let worker = (!snapshot_mode).then(|| spawn_bridge_thread(ctrl.clone()));
 
     let icon_rgba_32 = render_square_icon(32);
     let icon_rgba_64 = render_square_icon(64);
@@ -254,6 +261,10 @@ fn main() -> eframe::Result<()> {
             width: 64,
             height: 64,
         }));
+    }
+
+    if let Some(size) = snapshot.as_ref().and_then(|s| s.window_size()) {
+        viewport = viewport.with_inner_size(size);
     }
 
     let native_options = eframe::NativeOptions {
@@ -272,7 +283,11 @@ fn main() -> eframe::Result<()> {
             apply_theme(&cc.egui_ctx);
 
             // Create Windows system tray icon on UI thread (where Windows message loop runs)
-            let tray_handle = create_tray_icon(icon_rgba_32.as_deref(), cfg.lang);
+            let tray_handle = if snapshot_mode {
+                None
+            } else {
+                create_tray_icon(icon_rgba_32.as_deref(), cfg.lang)
+            };
             let (tray_keepalive, tray_items, show_id, quit_id) = match tray_handle {
                 Some((t, s, q)) => {
                     let (sid, qid) = (s.id().0.clone(), q.id().0.clone());
@@ -348,11 +363,14 @@ fn main() -> eframe::Result<()> {
                 tray_keepalive,
                 tray_items,
                 force_exit_app,
+                snapshot,
             )))
         }),
     );
 
     ctrl_close.shutdown.store(true, Ordering::Relaxed);
-    let _ = worker.join();
+    if let Some(worker) = worker {
+        let _ = worker.join();
+    }
     res
 }
